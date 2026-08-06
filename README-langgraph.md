@@ -1,6 +1,9 @@
-[← voltar ao índice](../README.md)
+# LangGraph — Exemplo 3
 
-# 6. Exemplo 3 — pipeline com loop condicional (LangGraph)
+> Pré-requisito: leia primeiro o [README.md](README.md) principal (conceitos,
+> teoria, setup do ambiente) e o [README-multiagentes-langchain.md](README-multiagentes-langchain.md)
+> (Exemplo 2), já que este documento parte da comparação com o loop manual
+> de lá.
 
 No exemplo 2, o loop entre os agentes foi **escrito na mão**
 (`for _ in range(MAX_RODADAS): ...` + uma função checando se fechou
@@ -12,7 +15,7 @@ por você.
 
 ## O cenário: Escritor + Revisor
 
-Arquivo: [`pipeline_langgraph.py`](../pipeline_langgraph.py)
+Arquivo: [pipeline_langgraph.py](pipeline_langgraph.py)
 
 - **Nó ESCRITOR**: escreve um texto publicitário curto para um produto; se
   já recebeu uma crítica do revisor antes, reescreve incorporando o feedback.
@@ -35,6 +38,7 @@ Arquivo: [`pipeline_langgraph.py`](../pipeline_langgraph.py)
 ## Como rodar
 
 ```bash
+# com o venv do README principal já ativado e o .env já configurado
 python pipeline_langgraph.py
 ```
 
@@ -79,7 +83,3 @@ da lógica de um loop -- outra vantagem prática do LangGraph.
 Não existe "melhor" absoluto -- para 2 agentes com uma regra, o loop manual
 do exemplo 2 é mais simples e igualmente correto. O LangGraph compensa
 quando a complexidade do fluxo cresce.
-
----
-
-Próximo: [Glossário](glossario.md) · [Exercícios para praticar](exercicios.md)

@@ -1,6 +1,8 @@
-[← voltar ao índice](../README.md)
+# Multi-agentes (LangChain) — Exemplo 2
 
-# 5. Exemplo 2 — múltiplos agentes autônomos (LangChain)
+> Pré-requisito: leia primeiro o [README.md](README.md) principal (conceitos,
+> teoria, setup do ambiente). Este documento assume que você já rodou o
+> Exemplo 1 e entende function calling e o agentic loop.
 
 Até aqui, tudo era **1 agente de IA conversando com 1 humano**. Agora vem o
 próximo conceito: **2 agentes de IA conversando entre si, sem humano no
@@ -9,7 +11,7 @@ outro não vê.
 
 ## O cenário: negociação de notebook usado
 
-Arquivo: [`multiagentes_langchain.py`](../multiagentes_langchain.py)
+Arquivo: [multiagentes_langchain.py](multiagentes_langchain.py)
 
 - **Agente COMPRADOR**: quer pagar o menos possível. Tem um teto secreto de
   R$ 3000 que nunca deve revelar diretamente.
@@ -34,6 +36,7 @@ camada de abstração que ele acrescenta sobre a API específica da OpenAI.
 ## Como rodar
 
 ```bash
+# com o venv do README principal já ativado e o .env já configurado
 python multiagentes_langchain.py
 ```
 
@@ -85,6 +88,4 @@ cenário cresce (3+ agentes, ramificações, um agente "roteador" decidindo
 quem fala a seguir), o ecossistema LangChain oferece o **LangGraph**, feito
 especificamente para orquestrar isso como um grafo de estados.
 
----
-
-Próximo: [Exemplo 3 — pipeline com loop condicional (LangGraph)](06-exemplo3-langgraph.md)
+Veja: [README-langgraph.md](README-langgraph.md)
