@@ -1,27 +1,29 @@
 """
-Exemplo 3: pipeline de agentes com LOOP CONDICIONAL, usando LangGraph.
+Exemplo 3: LangGraph -- jogo de adivinhação de número com loop condicional.
 
-Diferença para o exemplo 2 (multiagentes_langchain.py):
-  - Lá, NÓS escrevemos manualmente o loop (`for _ in range(MAX_RODADAS): ...`)
-    e a condição de parada (`negociacao_confirmada`), controlando tudo "na
-    unha" em Python puro.
-  - Aqui, eu DECLARO um grafo: quais "nós" existem (funções), como o estado
-    passa de um para o outro, e uma função que decide o PRÓXIMO nó com base
-    no estado atual. Quem executa o loop, decide quando parar e navega entre
-    os nós é o LangGraph -- não um `for`/`while` escrito por nós.
+Cenário: o Python "pensa" num número secreto entre 1 e 100. Um agente de IA
+(ADIVINHADOR) tenta chutar o número; um nó de código Python puro (JUIZ)
+compara o chute com o segredo e responde "maior", "menor" ou "acertou". O
+fluxo repete até o agente acertar ou esgotar um limite de tentativas.
 
-Isso importa quando o fluxo cresce: com 2 agentes e uma regra simples, o
-loop manual é suficiente (exemplo 2). Com ciclos de revisão, ramificações,
-ou 3+ participantes, um grafo declarado fica mais fácil de entender e de
-mudar do que um emaranhado de ifs.
+Por que este exemplo (e não uma aprovação editorial subjetiva, como na
+versão anterior): o espaço de busca é finito e as dicas são exatas, então
+um raciocínio de busca binária converge em poucas tentativas -- dá pra ver
+o ciclo do grafo terminando em SUCESSO na maioria das execuções, em vez de
+sempre esbarrar no limite de tentativas.
 
-Cenário: um ESCRITOR gera um texto publicitário curto; um REVISOR avalia e
-aprova ou pede reescrita com uma crítica específica. Se reprovado, o texto
-volta para o ESCRITOR (ciclo no grafo) até ser aprovado ou até bater um
-limite de tentativas.
+Conceitos que este exemplo reforça:
+  - nem todo nó do grafo precisa chamar um LLM -- o JUIZ é Python puro,
+    determinístico, sem nenhuma chamada de API (o mesmo princípio do
+    Exemplo 1: quem decide/calcula de verdade é código, não o modelo)
+  - o ADIVINHADOR usa o HISTÓRICO completo de chutes e dicas para raciocinar
+    -- isso é passado no prompt a cada rodada, então o agente "lembra" do
+    jogo até aqui, mesmo sem ter memória própria entre chamadas
 """
 
 import os
+import random
+import re
 from typing import TypedDict
 
 from dotenv import load_dotenv
@@ -32,91 +34,104 @@ from langgraph.graph import END, StateGraph
 load_dotenv()
 
 MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-MAX_TENTATIVAS = 3
+MAX_TENTATIVAS = 10
+FAIXA_MIN = 1
+FAIXA_MAX = 100
 
-llm = ChatOpenAI(model=MODEL, temperature=0.7)
+llm = ChatOpenAI(model=MODEL, temperature=0.3)
 
 
-class EstadoPipeline(TypedDict):
-    """O estado compartilhado que viaja entre os nós do grafo.
-    Cada nó recebe esse dicionário e devolve só os campos que mudou --
-    o LangGraph cuida de mesclar as atualizações."""
-
-    tema: str
-    rascunho: str
-    feedback: str
-    aprovado: bool
+class EstadoJogo(TypedDict):
+    segredo: int
+    palpite: int
     tentativas: int
+    historico: list
+    acertou: bool
+    min_possivel: int
+    max_possivel: int
 
 
-def no_escritor(estado: EstadoPipeline) -> dict:
+def no_advinhador(estado: EstadoJogo) -> dict:
+    """Nó com LLM. Repare que o INTERVALO (min_possivel/max_possivel) já vem
+    calculado pelo nó juiz, em Python puro -- o agente não precisa (e não
+    deveria) inferir os limites lendo o histórico em texto livre. É o mesmo
+    princípio do Exemplo 1: o que pode ser calculado com certeza, calculamos
+    em código; o LLM decide só a parte que exige julgamento (qual chute
+    fazer dentro do intervalo)."""
+    historico_texto = "\n".join(estado["historico"]) or "(nenhum chute ainda)"
     instrucao = (
-        f"Escreva um parágrafo curto (3-4 frases) de texto publicitário "
-        f"para: {estado['tema']}."
-    )
-    if estado.get("feedback"):
-        instrucao += (
-            f" A versão anterior foi reprovada pelo revisor com esta crítica: "
-            f"\"{estado['feedback']}\". Reescreva incorporando a crítica."
-        )
-
-    resposta = llm.invoke(
-        [
-            SystemMessage(content="Você é um redator publicitário conciso e criativo."),
-            HumanMessage(content=instrucao),
-        ]
-    )
-    tentativas = estado.get("tentativas", 0) + 1
-    print(f"\n[ESCRITOR] (tentativa {tentativas}): {resposta.content}")
-    return {"rascunho": resposta.content, "tentativas": tentativas}
-
-
-def no_revisor(estado: EstadoPipeline) -> dict:
-    instrucao = (
-        "Avalie o texto publicitário abaixo com critérios rígidos. Só "
-        "aprove se ele tiver TODOS os itens: (1) uma chamada para ação "
-        "clara no final, (2) um número ou dado concreto (ex: quantidade, "
-        "tempo, percentual), (3) nenhum clichê batido como 'transforme seu "
-        "dia a dia' ou 'leve para onde quiser'. Se cumprir tudo, responda "
-        "começando com a palavra 'APROVADO'. Caso contrário, responda "
-        "começando com 'REJEITADO' seguido de uma crítica curta e "
-        f"específica do que falta.\n\nTexto: {estado['rascunho']}"
+        f"Estamos jogando 'adivinhe o número'. O número secreto está "
+        f"comprovadamente entre {estado['min_possivel']} e {estado['max_possivel']} "
+        f"(inclusive). Histórico completo de chutes e dicas:\n{historico_texto}\n\n"
+        "Faça o melhor próximo chute: idealmente o ponto médio do intervalo "
+        "atual, para eliminar metade das possibilidades a cada tentativa. "
+        "Responda APENAS com o número, sem mais nenhum texto."
     )
     resposta = llm.invoke(
         [
-            SystemMessage(content="Você é um revisor editorial rigoroso, mas justo."),
+            SystemMessage(content="Você é ótimo em jogos de adivinhação com raciocínio lógico."),
             HumanMessage(content=instrucao),
         ]
     )
-    texto = resposta.content
-    aprovado = texto.strip().upper().startswith("APROVADO")
-    print(f"[REVISOR]: {texto}")
-    return {"aprovado": aprovado, "feedback": texto}
+    match = re.search(r"-?\d+", resposta.content)
+    palpite = int(match.group()) if match else random.randint(FAIXA_MIN, FAIXA_MAX)
+    tentativas = estado["tentativas"] + 1
+    print(f"[ADIVINHADOR] (tentativa {tentativas}): chuto {palpite}")
+    return {"palpite": palpite, "tentativas": tentativas}
 
 
-def decidir_proximo_passo(estado: EstadoPipeline) -> str:
-    """Esta é a peça central do LangGraph: uma função que olha o estado
-    ATUAL e devolve o nome do próximo nó. É isso que substitui o loop
-    manual -- o grafo consulta essa função depois de cada passagem pelo
-    nó 'revisor' para saber para onde ir."""
-    if estado["aprovado"]:
+def no_juiz(estado: EstadoJogo) -> dict:
+    """Nó SEM LLM -- só Python puro. Compara o chute com o segredo e
+    ATUALIZA O INTERVALO de forma determinística (sem depender de nenhuma
+    interpretação de texto). Essa é a fonte de verdade do jogo."""
+    palpite = estado["palpite"]
+    segredo = estado["segredo"]
+    min_possivel = estado["min_possivel"]
+    max_possivel = estado["max_possivel"]
+
+    if palpite == segredo:
+        dica = f"Chute {palpite}: ACERTOU!"
+        acertou = True
+    elif palpite < segredo:
+        dica = f"Chute {palpite}: o número secreto é MAIOR que isso"
+        min_possivel = max(min_possivel, palpite + 1)
+        acertou = False
+    else:
+        dica = f"Chute {palpite}: o número secreto é MENOR que isso"
+        max_possivel = min(max_possivel, palpite - 1)
+        acertou = False
+
+    print(f"[JUIZ]: {dica} (intervalo restante: {min_possivel}-{max_possivel})")
+    return {
+        "historico": estado["historico"] + [dica],
+        "acertou": acertou,
+        "min_possivel": min_possivel,
+        "max_possivel": max_possivel,
+    }
+
+
+def decidir_proximo_passo(estado: EstadoJogo) -> str:
+    """A peça central do LangGraph: olha o estado ATUAL e devolve o nome
+    do próximo nó. O grafo consulta esta função depois de cada passagem
+    pelo nó 'juiz' para saber se encerra ou manda chutar de novo."""
+    if estado["acertou"]:
         return "fim"
     if estado["tentativas"] >= MAX_TENTATIVAS:
         return "fim"
-    return "reescrever"
+    return "chutar_de_novo"
 
 
 # --- Montagem do grafo -----------------------------------------------------
-grafo = StateGraph(EstadoPipeline)
-grafo.add_node("escritor", no_escritor)
-grafo.add_node("revisor", no_revisor)
+grafo = StateGraph(EstadoJogo)
+grafo.add_node("advinhador", no_advinhador)
+grafo.add_node("juiz", no_juiz)
 
-grafo.set_entry_point("escritor")
-grafo.add_edge("escritor", "revisor")  # aresta fixa: depois do escritor, sempre vai pro revisor
+grafo.set_entry_point("advinhador")
+grafo.add_edge("advinhador", "juiz")  # aresta fixa: depois do chute, sempre vai pro juiz
 grafo.add_conditional_edges(
-    "revisor",
+    "juiz",
     decidir_proximo_passo,
-    {"fim": END, "reescrever": "escritor"},  # aresta condicional: depende do estado
+    {"fim": END, "chutar_de_novo": "advinhador"},  # aresta condicional: depende do estado
 )
 
 app = grafo.compile()
@@ -124,29 +139,27 @@ app = grafo.compile()
 
 
 def main():
-    tema = "uma garrafa térmica reutilizável e sustentável para uso diário"
-    print(f"=== Pipeline Escritor + Revisor com loop condicional (LangGraph) ===")
-    print(f"Tema: {tema}")
+    segredo = random.randint(FAIXA_MIN, FAIXA_MAX)
+    print("=== Jogo de adivinhação com loop condicional (LangGraph) ===")
+    print(f"(o número secreto é {segredo} -- só o JUIZ sabe disso, o agente não vê)\n")
 
-    estado_inicial: EstadoPipeline = {
-        "tema": tema,
-        "rascunho": "",
-        "feedback": "",
-        "aprovado": False,
+    estado_inicial: EstadoJogo = {
+        "segredo": segredo,
+        "palpite": 0,
         "tentativas": 0,
+        "historico": [],
+        "acertou": False,
+        "min_possivel": FAIXA_MIN,
+        "max_possivel": FAIXA_MAX,
     }
 
     estado_final = app.invoke(estado_inicial)
 
     print("\n" + "=" * 60)
-    if estado_final["aprovado"]:
-        print(f"APROVADO após {estado_final['tentativas']} tentativa(s):\n")
+    if estado_final["acertou"]:
+        print(f"O agente ACERTOU o número {segredo} em {estado_final['tentativas']} tentativa(s)!")
     else:
-        print(
-            f"NÃO aprovado após {estado_final['tentativas']} tentativas "
-            f"(limite de {MAX_TENTATIVAS} atingido). Última versão:\n"
-        )
-    print(estado_final["rascunho"])
+        print(f"O agente NÃO acertou em {MAX_TENTATIVAS} tentativas. O número era {segredo}.")
 
     print("\n--- estrutura do grafo (formato Mermaid, cole em https://mermaid.live) ---")
     print(app.get_graph().draw_mermaid())
