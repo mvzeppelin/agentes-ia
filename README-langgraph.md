@@ -1,17 +1,12 @@
-# LangGraph — Exemplo 3 (versão bem devagar)
+# LangGraph — Exemplo 3
 
 > Pré-requisito: leia primeiro o [README.md](README.md) principal (conceitos,
 > teoria, setup do ambiente) e o [README-multiagentes-langchain.md](README-multiagentes-langchain.md)
 > (Exemplo 2).
 
-Este documento existe porque LangGraph confunde muita gente na primeira
-vez -- e com razão: ele introduz um jeito de pensar (grafos, nós, estado)
-que não existe no exemplo 1 nem no exemplo 2. Então aqui a gente vai
-**devagar, com analogia, peça por peça, e só depois o código todo junto**.
-
 ## 1. O exemplo: o jogo "estou pensando num número"
 
-Você já jogou isso quando criança. Uma pessoa pensa num número secreto
+Uma pessoa pensa num número secreto
 (digamos, entre 1 e 100), e a outra vai chutando -- a cada chute, recebe a
 dica "maior" ou "menor", até acertar.
 
