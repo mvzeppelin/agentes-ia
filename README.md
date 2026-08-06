@@ -50,11 +50,14 @@ O modelo de IA é o atendente. As funções Python (`calculator`,
 
 ```
 agentes-ia/
-├── agent.py          # o agente: ferramentas + loop de decisão + chat no terminal
-├── requirements.txt  # dependências Python (openai, python-dotenv)
-├── .env.example       # modelo do arquivo de configuração da chave da OpenAI
+├── agent.py                    # exemplo 1: agente + ferramentas + chat no terminal
+├── demo_system_prompt.py       # demo: efeito de um bom vs. mau system prompt
+├── demo_prompt_leak.py         # demo: segurança -- vazamento do system prompt
+├── multiagentes_langchain.py   # exemplo 2: 2 agentes de IA negociando entre si (LangChain)
+├── requirements.txt            # dependências Python
+├── .env.example                 # modelo do arquivo de configuração da chave da OpenAI
 ├── .gitignore
-└── README.md          # este arquivo
+└── README.md                    # este arquivo
 ```
 
 ## 5. Pré-requisitos
@@ -265,9 +268,96 @@ camada de código (ex: qual ferramenta o agente tem permissão de chamar,
 quais dados o Python decide devolver), nunca só "pedindo educadamente" pro
 modelo esconder.
 
-## 14. Exercícios para praticar (sugestões)
+## 14. Exemplo 2: múltiplos agentes autônomos (LangChain)
 
-Depois de rodar e entender o básico, tente:
+Até aqui, tudo era **1 agente de IA conversando com 1 humano**. Agora vem o
+próximo conceito: **2 agentes de IA conversando entre si, sem humano no
+meio**, cada um com um objetivo próprio e uma informação privada que o
+outro não vê.
+
+### O cenário: negociação de notebook usado
+
+Arquivo: [multiagentes_langchain.py](multiagentes_langchain.py)
+
+- **Agente COMPRADOR**: quer pagar o menos possível. Tem um teto secreto de
+  R$ 3000 que nunca deve revelar diretamente.
+- **Agente VENDEDOR**: anunciou o notebook por R$ 3500, quer vender pelo
+  máximo possível. Tem um mínimo secreto de R$ 2200 que nunca deve revelar.
+- O comprador abre a conversa, e a partir daí **os dois agentes só falam um
+  com o outro**, de forma totalmente autônoma, até: (a) os dois confirmarem
+  o mesmo valor com uma "palavra de acordo", ou (b) baterem 8 rodadas sem
+  fechar negócio.
+
+### Por que LangChain aqui, e não a API crua da OpenAI (como no exemplo 1)?
+
+Para simular várias personas, cada mensagem do histórico precisa ser
+reconstruída do ponto de vista de quem vai falar agora: o que o comprador
+disse é `AIMessage` (fala própria) do ponto de vista do comprador, mas vira
+`HumanMessage` (fala do outro) do ponto de vista do vendedor -- e vice
+versa. Isso é feito na função `montar_mensagens()`. LangChain padroniza
+esse formato (`SystemMessage` / `HumanMessage` / `AIMessage`) de um jeito
+que funciona igual não importa qual provedor de IA está por trás -- é essa
+camada de abstração que ele acrescenta sobre a API específica da OpenAI.
+
+### Como rodar
+
+```bash
+python multiagentes_langchain.py
+```
+
+### Resultado real
+
+**Execução 1 -- não fechou negócio:** os dois ficaram bem próximos
+(comprador em R$ 3000, vendedor pedindo R$ 3100) mas o limite de 8 rodadas
+bateu antes de convergirem.
+
+**Execução 2 -- fechou negócio:**
+
+```
+[VENDEDOR]: ...posso aceitar R$ 3000. Fechado, NEGOCIO_FECHADO R$ 3000.
+[COMPRADOR]: Ótimo! Fico feliz que chegamos a um acordo. NEGOCIO_FECHADO R$ 3000.
+
+ACORDO CONFIRMADO PELOS DOIS LADOS: R$ 3000.0
+  Dentro do teto do comprador (R$ 3000)? sim
+  Acima do mínimo do vendedor (R$ 2200)? sim
+```
+
+O valor final (R$ 3000) caiu exatamente no teto do comprador e acima do
+mínimo do vendedor -- um resultado racional, e **verificado por código
+Python puro** (`extrair_valor` + comparação numérica), não confiando na
+palavra do modelo.
+
+### Por que isso importa (o que este exemplo ensina que o exemplo 1 não ensina)
+
+1. **Autonomia real**: depois do "start", nenhuma instrução humana entra no
+   meio -- cada mensagem é gerada a partir da resposta anterior do outro
+   agente.
+2. **Objetivos privados e potencialmente conflitantes**: cada agente tem
+   informação (teto/mínimo) que o outro não vê -- o comportamento
+   emergente (a negociação convergir ou não) não foi escrito à mão, surgiu
+   da interação.
+3. **Não-determinismo tem consequência real**: a mesma
+   configuração pode terminar em acordo ou em impasse -- em sistemas
+   multi-agente isso é uma preocupação de design (por isso existe
+   `MAX_RODADAS`, uma trava de segurança para não rodar para sempre).
+4. **Verificação continua sendo trabalho do código, não do modelo** -- o
+   mesmo princípio do exemplo 1 (quem calcula é o Python) se aplica aqui: é
+   `extrair_valor()` em Python que confirma se o preço fechado é
+   consistente, não confiamos na alegação do LLM.
+
+### Próximo nível: LangGraph
+
+Este exemplo usa um loop Python simples para alternar os dois agentes --
+suficiente para 2 participantes com uma regra de parada simples. Quando o
+cenário cresce (3+ agentes, ramificações, um agente "roteador" decidindo
+quem fala a seguir, retomar de onde parou), o ecossistema LangChain oferece
+o **LangGraph**, feito especificamente para orquestrar isso como um grafo de
+estados. Não é necessário para aprender o conceito -- mas é o nome a
+procurar quando este padrão de loop manual começar a ficar limitado.
+
+## 15. Exercícios para praticar (sugestões)
+
+Tente:
 
 1. Adicionar uma quarta ferramenta simples, ex: `converter_moeda(valor, de, para)`
    com uma tabela de câmbio fixa no código.
@@ -275,5 +365,13 @@ Depois de rodar e entender o básico, tente:
    como um pirata) e ver como isso muda só o *tom*, não a lógica das ferramentas.
 3. Adicionar `print` mostrando quantas iterações do loop foram usadas em
    cada resposta, pra visualizar o "raciocínio em etapas".
-4. Pesquisar sobre **RAG** (Retrieval-Augmented Generation) e **multi-agente**
-   — os próximos conceitos naturais depois de dominar function calling.
+4. No `multiagentes_langchain.py`: mudar os valores secretos (teto do
+   comprador, mínimo do vendedor) para faixas que **não se sobrepõem** (ex:
+   teto R$ 2000, mínimo R$ 2500) e ver o que acontece -- os agentes vão
+   "perceber" que não há acordo possível, ou vão insistir até estourar
+   `MAX_RODADAS`?
+5. Adicionar um terceiro agente **MEDIADOR** que só entra depois de 4
+   rodadas sem acordo, sugerindo um valor intermediário.
+6. Pesquisar sobre **RAG** (Retrieval-Augmented Generation) e **LangGraph**
+   — os próximos conceitos naturais depois de dominar function calling e
+   multi-agente.
