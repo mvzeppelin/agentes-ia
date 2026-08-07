@@ -28,6 +28,10 @@ load_dotenv()  # lê o arquivo .env e carrega OPENAI_API_KEY na memória
 client = OpenAI()  # pega a chave automaticamente da variável de ambiente OPENAI_API_KEY
 MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")  # modelo barato, ótimo pra aprender
 
+VERMELHO = "\033[91m"
+RESET = "\033[0m"
+TAG_FERRAMENTA = f"{VERMELHO}[ferramenta]{RESET}"  # código ANSI para colorir só a tag no terminal
+
 
 # --------------------------------------------------------------------------
 # 1) AS FERRAMENTAS DE VERDADE (funções Python normais, executadas localmente)
@@ -151,12 +155,12 @@ def run_agent_loop(messages: list) -> str:
                 name = tool_call.function.name
                 args = json.loads(tool_call.function.arguments or "{}")
 
-                print(f"    [ferramenta] o agente chamou: {name}({args})")
+                print(f"    {TAG_FERRAMENTA} o agente chamou: {name}({args})")
 
                 function = AVAILABLE_FUNCTIONS[name]
                 result = function(**args)
 
-                print(f"    [ferramenta] resultado: {result}")
+                print(f"    {TAG_FERRAMENTA} resultado: {result}")
 
                 # devolvemos o resultado da execução real para o modelo, marcado
                 # com o mesmo tool_call.id para ele saber a qual chamada corresponde
