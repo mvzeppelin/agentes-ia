@@ -37,6 +37,12 @@ MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
 MAX_RODADAS = 8
 PALAVRA_DE_ACORDO = "NEGOCIO_FECHADO"
 
+RESET = "\033[0m"
+CORES = {
+    "comprador": "\033[94m",  # azul
+    "vendedor": "\033[92m",   # verde
+}
+
 # temperature > 0 dá variação nas respostas -- sem isso, os agentes tendem
 # a repetir o mesmo texto todo turno
 llm = ChatOpenAI(model=MODEL, temperature=0.7)
@@ -87,7 +93,8 @@ def falar(persona: SystemMessage, autor: str, transcript: list, prompt_inicial: 
     resposta = llm.invoke(mensagens)
     texto = resposta.content
     transcript.append({"autor": autor, "texto": texto})
-    print(f"[{autor.upper()}]: {texto}\n")
+    cor = CORES.get(autor, "")
+    print(f"{cor}[{autor.upper()}]: {texto}{RESET}\n")
     return texto
 
 
