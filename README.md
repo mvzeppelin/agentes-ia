@@ -6,6 +6,7 @@ para:
 
 - [README-multiagentes-langchain.md](README-multiagentes-langchain.md) — Exemplo 2: múltiplos agentes autônomos
 - [README-langgraph.md](README-langgraph.md) — Exemplo 3: orquestração em grafo (LangGraph)
+- [README-orquestrador-langgraph.md](README-orquestrador-langgraph.md) — Exemplo 4: orquestrador + subagentes especialistas (LangGraph)
 
 ---
 
@@ -59,12 +60,14 @@ agentes-ia/
 ├── demo_prompt_leak.py             # demo: segurança -- vazamento do system prompt
 ├── multiagentes_langchain.py       # exemplo 2 (ver README-multiagentes-langchain.md)
 ├── pipeline_langgraph.py           # exemplo 3 (ver README-langgraph.md)
+├── orquestrador_langgraph.py       # exemplo 4 (ver README-orquestrador-langgraph.md)
 ├── requirements.txt                # dependências Python (todos os exemplos)
 ├── .env.example                     # modelo do arquivo de configuração da chave da OpenAI
 ├── .gitignore
 ├── README.md                        # este arquivo -- conceitos, teoria, exemplo 1
 ├── README-multiagentes-langchain.md # exemplo 2
-└── README-langgraph.md              # exemplo 3
+├── README-langgraph.md              # exemplo 3
+└── README-orquestrador-langgraph.md # exemplo 4
 ```
 
 ## 3. Pré-requisitos
@@ -277,6 +280,7 @@ modelo esconder.
 | **Prompt injection / jailbreak** | Técnica de manipular o texto enviado ao modelo para fazê-lo ignorar suas instruções originais |
 | **Prompt leaking** | Caso específico de prompt injection em que o objetivo é extrair o texto do system prompt |
 | **Multi-agente** | Arquitetura com 2+ agentes de IA interagindo entre si, cada um com seu próprio papel/objetivo |
+| **Orquestrador / Supervisor** | Agente que não resolve a tarefa sozinho -- só interpreta o pedido e decide para qual subagente especialista encaminhar |
 | **StateGraph (LangGraph)** | Estrutura declarativa de nós e arestas que representa um fluxo de agentes, incluindo ciclos e ramificações condicionais |
 | **Fine-tuning** | Reajuste real dos pesos de um modelo a partir de um dataset próprio — diferente de escrever um bom system prompt |
 
@@ -292,3 +296,4 @@ Com os conceitos e o exemplo 1 dominados, siga para:
 
 - [README-multiagentes-langchain.md](README-multiagentes-langchain.md) — 2 agentes de IA negociando entre si, de forma autônoma
 - [README-langgraph.md](README-langgraph.md) — o mesmo tipo de fluxo, mas declarado como grafo (LangGraph), com ciclos condicionais
+- [README-orquestrador-langgraph.md](README-orquestrador-langgraph.md) — um orquestrador que roteia dinamicamente para subagentes especialistas (padrão supervisor)
